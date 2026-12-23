@@ -41,7 +41,8 @@ function sandbox(stubs) {
     writeFileSync(join(bin, name), `#!/bin/bash\necho "${name} $*" >> "${calls}"\n${body}\n`, { mode: 0o755 });
   }
   const env = { PATH: `${bin}:/usr/bin:/bin`, HOME: home, PREFIX: prefix, TMPDIR: join(prefix, 'tmp') };
-  const run = (script, args = [], cwd = home) => Bun.spawnSync(['bash', join(root, script), ...args], { env, cwd, stdin: 'ignore' });
+  const run = (script, args = [], cwd = home, extraEnv = {}) =>
+    Bun.spawnSync(['bash', join(root, script), ...args], { env: { ...env, ...extraEnv }, cwd, stdin: 'ignore' });
   const log = () => (existsSync(calls) ? readFileSync(calls, 'utf8') : '');
   return { dir, home, prefix, run, log };
 }
@@ -82,6 +83,27 @@ describe('blit-play', () => {
     expect(sb.log()).not.toContain('pactl unload-module 23');
   });
 
+  test('--help-term works outside a game folder', () => {
+    const sb = sandbox({ pactl: 'exit 0', pulseaudio: 'exit 0', 'proot-distro': 'exit 0' });
+    const r = sb.run('termux/blit-play', ['--help-term']);
+    expect(r.exitCode).toBe(0);
+    expect(sb.log()).toMatch(/proot-distro login .*blit-term --help/s);
+  });
+
+  test('--update installs the latest blit-term in the container', () => {
+    const sb = sandbox({ pactl: 'exit 0', pulseaudio: 'exit 0', 'proot-distro': 'exit 0' });
+    const r = sb.run('termux/blit-play', ['--update']);
+    expect(r.exitCode).toBe(0);
+    expect(sb.log()).toContain('bun add -g --backend=copyfile "github:$1"');
+    expect(sb.log()).toMatch(/blit-play Luquas95\/Blit386_ASCI$/m);
+  });
+
+  test('games on shared storage get their own explanation', () => {
+    const src = readFileSync(join(root, 'termux/blit-play'), 'utf8');
+    expect(src).toMatch(/\/storage\/\* \| \/sdcard\/\*\)/);
+    expect(src).toContain('shared storage');
+  });
+
   test('a half-finished install is installed again', () => {
     const src = readFileSync(join(root, 'termux/blit-play'), 'utf8');
     expect(src).toContain('[ ! -e node_modules/.bin/blit-term ]');
@@ -115,6 +137,22 @@ describe('install.sh', () => {
     expect(r.exitCode).toBe(0);
     expect(existsSync(join(sb.home, '.termux/termux.properties'))).toBe(false);
     expect(readFileSync(join(sb.home, '.config/termux/termux.properties'), 'utf8')).toContain('volume-keys=volume');
+  });
+
+  test('the branch name reaches the container as an argument, never as script text', () => {
+    const pd = `if [ "$1" = login ] && [ "$3" = "--" ]; then printf '%s\\n' "$@" > "$HOME/pd-args"; fi; exit 0`;
+    const sb = sandbox({ ...stubs, 'proot-distro': pd });
+    sb.run('termux/install.sh', [], sb.home, { BLIT_TERM_REF: 'x$(touch /tmp/pwned)' });
+    const args = readFileSync(join(sb.home, 'pd-args'), 'utf8').split('\n');
+    const script = args[args.indexOf('-c') + 1] ?? '';
+    expect(script).not.toContain('pwned');
+    expect(args).toContain('Luquas95/Blit386_ASCI#x$(touch /tmp/pwned)');
+  });
+
+  test('the container setup keeps what is already there', () => {
+    const src = readFileSync(join(root, 'termux/install.sh'), 'utf8');
+    expect(src).toContain('[ -x /opt/bun/bin/blit-term ]');
+    expect(src).toContain('grep -q blit-play /etc/asound.conf');
   });
 
   test('running it twice adds every setting once', () => {

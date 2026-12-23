@@ -32,7 +32,7 @@ export class Input {
   #buttons = 0;
   #lastPointer = null;
   #downAt = 0;
-  #pendingUp = null; // { timer, send }
+  #pendingUp = null; // { timer, sends }: a held-back release and the motion that came after it
 
   /**
    * @param {object} o
@@ -200,6 +200,14 @@ export class Input {
   #handleMouse(t) {
     const p = this.screen.cellToCanvas(t.x, t.y);
     if (!p) return;
+    const isMotion = t.kind !== 'down' && t.kind !== 'up' && t.kind !== 'wheel';
+    if (this.#pendingUp && isMotion) {
+      // Motion right after a tap waits behind the release, so the order stays and the click still lasts.
+      this.#lastPointer = p;
+      const buttons = this.#buttons;
+      this.#pendingUp.sends.push(() => this.#pointer('pointermove', p, -1, buttons, t.mods));
+      return;
+    }
     this.#flushPendingUp();
     const last = this.#lastPointer;
     const isMoved = !last || last.x !== p.x || last.y !== p.y;
@@ -224,7 +232,7 @@ export class Input {
       const send = () => this.#pointer('pointerup', p, t.button < 0 ? 0 : t.button, buttons, mods);
       const wait = bit ? this.minClickMs - (performance.now() - this.#downAt) : 0;
       if (wait > 0) {
-        this.#pendingUp = { send, timer: setTimeout(() => this.#flushPendingUp(), wait) };
+        this.#pendingUp = { sends: [send], timer: setTimeout(() => this.#flushPendingUp(), wait) };
       } else {
         send();
       }
@@ -239,7 +247,7 @@ export class Input {
     if (!pending) return;
     this.#pendingUp = null;
     clearTimeout(pending.timer);
-    pending.send();
+    for (const send of pending.sends) send();
   }
 
   #pointer(type, p, button, buttons, mods) {

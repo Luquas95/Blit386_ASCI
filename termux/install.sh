@@ -48,16 +48,26 @@ apt-get install -y -q curl unzip git ca-certificates libasound2-plugins libdbus-
   "$(pick libasound2t64 libasound2)" "$(pick libpipewire-0.3-0t64 libpipewire-0.3-0)"
 # ALSA (which blit-term uses) -> PulseAudio in Termux. The server runs outside this container, so the client must not
 # use shared memory with it (else "Protocol error"); blit-play points PULSE_CLIENTCONFIG at this file.
-printf "pcm.!default { type pulse }\nctl.!default { type pulse }\n" > /etc/asound.conf
+# Only when there is no ALSA setting yet (or ours): never overwrite one made by hand.
+if [ ! -s /etc/asound.conf ] || grep -q blit-play /etc/asound.conf; then
+  printf "# blit-play: sound goes to PulseAudio in Termux\npcm.!default { type pulse }\nctl.!default { type pulse }\n" > /etc/asound.conf
+else
+  echo "keeping your /etc/asound.conf; sound needs it to send the default device to PulseAudio (type pulse)"
+fi
 mkdir -p /etc/blit-play
 printf "enable-shm = no\nenable-memfd = no\n" > /etc/blit-play/pulse-client.conf
 export BUN_INSTALL=/opt/bun
 if [ ! -x /opt/bun/bin/bun ]; then curl -fsSL https://bun.sh/install | SHELL=/bin/sh bash; fi
 # --backend=copyfile: proot fakes hard links, and a hard-linked blit-term cannot find its own files.
-/opt/bun/bin/bun add -g --backend=copyfile "github:'"$REPO#$REF"'"
+# Installed once; blit-play --update installs a newer one.
+if [ -x /opt/bun/bin/blit-term ]; then
+  echo "blit-term is already installed (update it with: blit-play --update)"
+else
+  /opt/bun/bin/bun add -g --backend=copyfile "github:$1"
+fi
 /opt/bun/bin/bun --version
 '
-proot-distro login "$DISTRO" -- /bin/bash -c "$inner"
+proot-distro login "$DISTRO" -- /bin/bash -c "$inner" setup "$REPO#$REF"
 
 say "Termux settings"
 # Termux reads ~/.termux/termux.properties, else ~/.config/termux/termux.properties: edit the one in use.

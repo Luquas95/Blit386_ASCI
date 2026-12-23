@@ -2,44 +2,69 @@
 # blit-play: play a BLIT386 game in Termux on Android. Installed by termux/install.sh.
 #
 #   blit-play [game-folder] [blit-term options]
+#   blit-play --update       install the latest blit-term
+#   blit-play --help-term    blit-term's own options
 #
 # The game folder (default: the current one) must lie in the Termux home folder, e.g. ~/games/my-game: the Linux
 # container that runs Bun sees it at the same path. On the first run the game's dependencies are installed.
 set -euo pipefail
 
 DISTRO="${BLIT_DISTRO:-ubuntu}"
+REPO=Luquas95/Blit386_ASCI
+sock="${TMPDIR:-$PREFIX/tmp}/blit-play-pulse.sock"
 
 die() {
   printf 'blit-play: %s\n' "$*" >&2
   exit 1
 }
 
-if [ "${1:-}" = "-h" ] || [ "${1:-}" = "--help" ]; then
-  cat <<'EOF'
+# Runs a bash script inside the container, in folder $1, with the remaining arguments as "$@".
+# --backend=copyfile everywhere: proot fakes hard links, and a hard-linked blit-term cannot find its own files
+# (Cannot find module '../src/run.js').
+in_container() {
+  local dir=$1 script=$2
+  shift 2
+  exec proot-distro login "$DISTRO" --work-dir "$dir" -e BLIT_TERM_TERMUX=1 -e "PULSE_SERVER=unix:$sock" \
+    -e PULSE_CLIENTCONFIG=/etc/blit-play/pulse-client.conf \
+    -- /bin/bash -c "export PATH=/opt/bun/bin:\$PATH; $script" blit-play "$@"
+}
+
+case "${1:-}" in
+  -h | --help)
+    cat <<'EOF'
 Usage: blit-play [game-folder] [blit-term options]
+       blit-play --update      install the latest blit-term
+       blit-play --help-term   show blit-term's options
 
 Plays the BLIT386 game in game-folder (default: the current folder) with
 blit-term. The folder must be in the Termux home folder, e.g. ~/games/my-game.
-Other options go to blit-term; see them with: blit-play . --help-term
 EOF
-  exit 0
-fi
+    exit 0
+    ;;
+  --help-term)
+    in_container "$HOME" 'exec blit-term --help'
+    ;;
+  --update)
+    # Games that pin their own blit-term (bun add -d) update it with `bun update blit386-term` in their folder.
+    # shellcheck disable=SC2016 # expanded inside the container
+    in_container "$HOME" 'bun add -g --backend=copyfile "github:$1"' "$REPO"
+    ;;
+esac
 
 dir=.
 if [ $# -gt 0 ] && [ "${1#-}" = "$1" ]; then
   dir=$1
   shift
 fi
-args=()
-for a in "$@"; do
-  if [ "$a" = "--help-term" ]; then args+=(--help); else args+=("$a"); fi
-done
 
 [ -d "$dir" ] || die "no such folder: $dir"
 dir=$(cd "$dir" && pwd -P)
 home=$(cd "$HOME" && pwd -P)
 case "$dir/" in
   "$home"/* | /data/data/com.termux/*) ;;
+  /storage/* | /sdcard/*)
+    die "$dir is on shared storage, which cannot hold a game's dependencies (no links there). Copy the game to ~/games/<game>."
+    ;;
   *) die "$dir is outside the Termux home folder, so the game cannot see it. Put games in ~/games/<game>." ;;
 esac
 [ -f "$dir/package.json" ] || die "$dir is not a game folder (no package.json)"
@@ -47,7 +72,6 @@ esac
 # Sound: blit-term plays through ALSA -> PulseAudio; PulseAudio runs here in Termux and talks to Android. The
 # container reaches it through a socket in Termux's private folder (visible inside at the same path), which other
 # Android apps cannot open. Never a TCP port: any app on the phone could connect to that.
-sock="${TMPDIR:-$PREFIX/tmp}/blit-play-pulse.sock"
 sound_module="module-native-protocol-unix socket=$sock auth-anonymous=1"
 if ! pactl -s "unix:$sock" info >/dev/null 2>&1; then
   rm -f "$sock"
@@ -58,8 +82,8 @@ if ! pactl -s "unix:$sock" info >/dev/null 2>&1; then
     pulseaudio --start --load="$sound_module" --exit-idle-time=180 >/dev/null 2>&1 || true
   fi
 fi
-# A TCP listener without a password (anonymous or by IP) (a common manual setup for desktops in proot) lets any app on the phone use the sound
-# server, microphone included: close it, and say so.
+# A TCP listener without a password (anonymous, or by IP address) is a common manual setup for desktops in proot. It
+# lets any app on the phone use the sound server, microphone included: close it, and say so.
 { pactl list short modules 2>/dev/null || true; } |
   awk '$2 == "module-native-protocol-tcp" {
     a = tolower($0)
@@ -74,18 +98,12 @@ fi
   done
 pactl -s "unix:$sock" info >/dev/null 2>&1 || echo "blit-play: PulseAudio did not start, the game will be silent" >&2
 
-# Inside the container. --backend=copyfile: proot fakes hard links, and a hard-linked blit-term cannot find its own
-# files (Cannot find module '../src/run.js').
 # shellcheck disable=SC2016 # expanded inside the container
-inner='
-export PATH=/opt/bun/bin:$PATH
+in_container "$dir" '
 if [ ! -e node_modules/.bin/blit-term ]; then
   echo "blit-play: installing the game'"'"'s dependencies (once)..."
   bun install --backend=copyfile || exit 1
 fi
 if [ -e node_modules/.bin/blit-term ]; then exec node_modules/.bin/blit-term "$@"; fi
 exec blit-term "$@"
-'
-exec proot-distro login "$DISTRO" --work-dir "$dir" -e BLIT_TERM_TERMUX=1 -e "PULSE_SERVER=unix:$sock" \
-  -e PULSE_CLIENTCONFIG=/etc/blit-play/pulse-client.conf \
-  -- /bin/bash -c "$inner" blit-play "${args[@]}"
+' "$@"
