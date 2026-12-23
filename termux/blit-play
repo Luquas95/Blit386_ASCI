@@ -43,11 +43,19 @@ case "$dir/" in
 esac
 [ -f "$dir/package.json" ] || die "$dir is not a game folder (no package.json)"
 
-# Sound: blit-term plays through ALSA -> PulseAudio; PulseAudio runs here in Termux and talks to Android.
+# Sound: blit-term plays through ALSA -> PulseAudio; PulseAudio runs here in Termux and talks to Android. The
+# container reaches it through a socket in Termux's private folder (visible inside at the same path), which other
+# Android apps cannot open. Never a TCP port: any app on the phone could connect to that.
+sock="${TMPDIR:-$PREFIX/tmp}/blit-play-pulse.sock"
+sound_module="module-native-protocol-unix socket=$sock auth-anonymous=1"
 if ! pulseaudio --check 2>/dev/null; then
-  pulseaudio --start --load="module-native-protocol-tcp auth-ip-acl=127.0.0.1 auth-anonymous=1" --exit-idle-time=-1 \
-    >/dev/null 2>&1 || echo "blit-play: PulseAudio did not start, the game will be silent" >&2
+  rm -f "$sock"
+  pulseaudio --start --load="$sound_module" --exit-idle-time=180 >/dev/null 2>&1 || true
+elif [ ! -S "$sock" ]; then
+  # shellcheck disable=SC2086 # module arguments are separate words
+  pactl load-module $sound_module >/dev/null 2>&1 || true
 fi
+[ -S "$sock" ] || echo "blit-play: PulseAudio did not start, the game will be silent" >&2
 
 # Inside the container. --backend=copyfile: proot fakes hard links, and a hard-linked blit-term cannot find its own
 # files (Cannot find module '../src/run.js').
@@ -61,5 +69,5 @@ fi
 if [ -e node_modules/.bin/blit-term ]; then exec node_modules/.bin/blit-term "$@"; fi
 exec blit-term "$@"
 '
-exec proot-distro login "$DISTRO" --work-dir "$dir" -e BLIT_TERM_TERMUX=1 -e PULSE_SERVER=tcp:127.0.0.1 \
+exec proot-distro login "$DISTRO" --work-dir "$dir" -e BLIT_TERM_TERMUX=1 -e "PULSE_SERVER=unix:$sock" \
   -- /bin/bash -c "$inner" blit-play "${args[@]}"
