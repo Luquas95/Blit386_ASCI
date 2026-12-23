@@ -4,6 +4,7 @@
 import { existsSync, mkdirSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
+import { defaultsFor } from '../src/env/platform.js';
 import { run } from '../src/run.js';
 
 const HELP = `Usage: blit-term [options] [game-entry]
@@ -13,7 +14,7 @@ Runs a BLIT386 game in this terminal. game-entry defaults to src/game.js
 engine runs inside Bun and blit-term stands in for the browser.
 
 Display
-  --backend <b>        auto (default) | webgpu | software
+  --backend <b>        auto (default; software in Termux) | webgpu | software
                        auto tries WebGPU through Dawn and falls back to software.
   --colors <c>         truecolor (default) | 256
   --scale <s>          average (default) | nearest   how to shrink when the
@@ -27,7 +28,8 @@ Input
                        map typed characters when the terminal has no kitty
                        keyboard protocol
   --repeat-delay <ms>  legacy terminals: how long a key counts as held after a
-                       single press, default 500 (match your autorepeat delay)
+                       single press, default 500, 250 in Termux (match your
+                       autorepeat delay)
   --repeat-window <ms> legacy terminals: release after the last autorepeat, default 100
   --no-mouse           do not capture the mouse
 
@@ -62,14 +64,14 @@ Quit with Ctrl+C.`;
 const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: {
-    backend: { type: 'string', default: 'auto' },
+    backend: { type: 'string' },
     colors: { type: 'string', default: 'truecolor' },
     scale: { type: 'string', default: 'average' },
     zoom: { type: 'string', default: 'auto' },
     fps: { type: 'string', default: '60' },
     status: { type: 'boolean', default: false },
     layout: { type: 'string', default: 'us' },
-    'repeat-delay': { type: 'string', default: '500' },
+    'repeat-delay': { type: 'string' },
     'repeat-window': { type: 'string', default: '100' },
     'no-mouse': { type: 'boolean', default: false },
     mute: { type: 'boolean', default: false },
@@ -89,6 +91,11 @@ const { values, positionals } = parseArgs({
     help: { type: 'boolean', short: 'h', default: false },
   },
 });
+
+// Options left out take the platform's defaults (Termux differs, see src/env/platform.js).
+const platform = defaultsFor();
+values.backend ??= platform.backend;
+values['repeat-delay'] ??= String(platform.repeatDelayMs);
 
 function fail(msg) {
   process.stderr.write(`blit-term: ${msg}\nRun blit-term --help for usage.\n`);
