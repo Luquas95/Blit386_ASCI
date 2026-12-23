@@ -159,6 +159,16 @@ describe('taps', () => {
     input.stop();
   });
 
+  test('motion right after a tap waits behind its release', async () => {
+    const { stdin, log, input } = setup({ minClickMs: 20 });
+    stdin.emit('data', tap(10, 5) + '\x1b[<35;12;5M');
+    expect(types(log)).toEqual(['pointermove', 'pointerdown']);
+    await wait(30);
+    expect(types(log)).toEqual(['pointermove', 'pointerdown', 'pointerup', 'pointermove']);
+    expect(log[3]).toMatchObject({ x: 24 });
+    input.stop();
+  });
+
   test('release without a press goes out at once', () => {
     const { stdin, log, input } = setup({ minClickMs: 20 });
     stdin.emit('data', '\x1b[<3;10;5m');

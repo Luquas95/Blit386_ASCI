@@ -135,7 +135,8 @@ It installs proot-distro and PulseAudio in Termux, and inside the container the 
 It also changes two Termux settings (`~/.termux/termux.properties`, the old file is kept as `termux.properties.bak`):
 the volume buttons change the volume again (Termux otherwise uses them as Ctrl and Fn), and a key row for games
 (arrows, Space, Enter, Esc) replaces the default one, unless you already set your own `extra-keys`. Running the
-script again only adds what is missing.
+script again only adds what is missing; it never reinstalls `blit-term` or overwrites an ALSA setting you made in
+the container.
 
 Then put games in `~/games` and play them with `blit-play`:
 
@@ -146,8 +147,16 @@ blit-play <game>               # the first run installs the game's dependencies
 blit-play <game> --status      # blit-term options go after the folder
 ```
 
-The game folder must be inside the Termux home folder: the container sees only that. Quit with `Ctrl+C` (on the
-key row: `CTRL`, then `c`).
+The game folder must be inside the Termux home folder: the container sees only that, and Android's shared storage
+(`~/storage/shared`) cannot hold a game's dependencies. Quit with `Ctrl+C` (on the key row: `CTRL`, then `c`).
+
+```bash
+blit-play --update             # install the latest blit-term
+blit-play --help-term          # blit-term's options
+```
+
+A game that pins its own `blit-term` (in its `package.json`) keeps that version. Update it with
+`proot-distro login ubuntu --work-dir ~/games/<game> -- /opt/bun/bin/bun update --backend=copyfile blit386-term`.
 
 What differs on a phone or tablet:
 
@@ -207,7 +216,7 @@ Run `blit-term --help` for the full list. The important ones:
 | `--repeat-delay <ms>` | `500` | legacy terminals: how long a single press holds a key |
 | `--dev` | off | behave like `bun run dev` (no splash, `BT.isDevMode`) |
 | `--seed <n>` | | pass `?seed=<n>` to the game |
-| `--mute`, `--no-audio` | | silence the output, or remove audio entirely |
+| `--mute`, `--no-audio` | | silence the output, or remove audio entirely (the engine's "no audio context" message then does not count as an error) |
 | `--storage <dir>`, `--no-storage` | state folder | where localStorage is saved, or keep it in memory only |
 
 ## Development
