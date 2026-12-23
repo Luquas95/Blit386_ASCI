@@ -107,7 +107,8 @@ export async function run(o) {
   let gpuInfo = null;
   if (backend !== 'software') {
     gpuInfo = await installGpu({ unwrap, dawnOptions: o.dawnOptions ?? [] });
-    if (!gpuInfo && backend === 'webgpu') throw new Error('WebGPU was requested (--backend webgpu) but no adapter is available. See the log: ' + logFile);
+    if (!gpuInfo && backend === 'webgpu')
+      throw new Error(`WebGPU was requested (--backend webgpu) but no adapter is available. See the log: ${logFile}`);
     if (gpuInfo) console.log(`[blit-term] WebGPU adapter: ${gpuInfo.description}`);
   }
 
@@ -181,17 +182,31 @@ export async function run(o) {
     attempt(() => log.stream.end());
     // stdout, not stderr: in interactive mode stderr is redirected to a file.
     if (message) attempt(() => process.stdout.write(`${message}\n`));
-    if (noSoundReason && !headless) attempt(() => process.stdout.write(`blit-term: no sound (${noSoundReason}). See "No sound" in the README.\n`));
+    if (noSoundReason && !headless)
+      attempt(() => process.stdout.write(`blit-term: no sound (${noSoundReason}). See "No sound" in the README.\n`));
     if (log.errors.length && !headless) {
-      attempt(() => process.stdout.write(`blit-term: the game logged ${log.errors.length} error(s). Last: ${log.errors.at(-1)}\nFull log: ${logFile}\n`));
+      attempt(() =>
+        process.stdout.write(
+          `blit-term: the game logged ${log.errors.length} error(s). Last: ${log.errors.at(-1)}\nFull log: ${logFile}\n`,
+        ),
+      );
     }
     process.exit(code);
   };
 
   if (!headless) {
-    if (!process.stdout.isTTY || !process.stdin.isTTY) throw new Error('blit-term needs an interactive terminal (stdin and stdout must be a TTY).');
+    if (!process.stdout.isTTY || !process.stdin.isTTY)
+      throw new Error('blit-term needs an interactive terminal (stdin and stdout must be a TTY).');
     screen.enter();
-    input = new Input({ stdin: process.stdin, stdout: process.stdout, screen, targets, canvas, onQuit: () => quit(0), ...o.input });
+    input = new Input({
+      stdin: process.stdin,
+      stdout: process.stdout,
+      screen,
+      targets,
+      canvas,
+      onQuit: () => quit(0),
+      ...o.input,
+    });
     input.start();
     for (const sig of ['SIGTERM', 'SIGHUP', 'SIGINT']) process.on(sig, () => quit(0));
     // The terminal went away without a signal reaching us: stop instead of
@@ -230,7 +245,8 @@ export async function run(o) {
       frame++;
       for (const k of headless?.keys ?? []) {
         if (k.frame === frame) {
-          for (const t of targets) t.dispatchEvent(new KeyboardEvent(k.type ?? 'keydown', { code: k.code, key: k.key ?? k.code }));
+          for (const t of targets)
+            t.dispatchEvent(new KeyboardEvent(k.type ?? 'keydown', { code: k.code, key: k.key ?? k.code }));
         }
       }
       const isReady = BT.activeBackend != null;
@@ -283,7 +299,15 @@ export async function run(o) {
         try {
           if (headless.png && lastFrame) writePng(headless.png, lastFrame);
           if (headless.ansi) writeFileSync(headless.ansi, term.text);
-          resolveRun({ frames: frame, backend: BT.activeBackend, displaySize: BT.displaySize, errors: log.errors, logFile, lastFrame, ansi: term.text });
+          resolveRun({
+            frames: frame,
+            backend: BT.activeBackend,
+            displaySize: BT.displaySize,
+            errors: log.errors,
+            logFile,
+            lastFrame,
+            ansi: term.text,
+          });
         } catch (err) {
           rejectRun(err);
         }

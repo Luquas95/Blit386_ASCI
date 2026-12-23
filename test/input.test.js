@@ -16,11 +16,23 @@ function setup(opts = {}) {
   const canvas = new EventTarget();
   const log = [];
   for (const type of ['keydown', 'keyup', 'pointerdown', 'pointermove', 'pointerup', 'wheel', 'blur']) {
-    canvas.addEventListener(type, (e) => log.push({ type, code: e.code, repeat: e.repeat, x: e.clientX, y: e.clientY, buttons: e.buttons }));
+    canvas.addEventListener(type, (e) =>
+      log.push({ type, code: e.code, repeat: e.repeat, x: e.clientX, y: e.clientY, buttons: e.buttons }),
+    );
   }
   const screen = { cellToCanvas: (col, row) => ({ x: col * 2, y: row * 4, isInside: true }) };
   let quits = 0;
-  const input = new Input({ stdin, stdout, screen, targets: [canvas], canvas, onQuit: () => quits++, repeatDelayMs: 40, repeatWindowMs: 20, ...opts });
+  const input = new Input({
+    stdin,
+    stdout,
+    screen,
+    targets: [canvas],
+    canvas,
+    onQuit: () => quits++,
+    repeatDelayMs: 40,
+    repeatWindowMs: 20,
+    ...opts,
+  });
   input.start();
   return { stdin, written, log, input, quits: () => quits };
 }
@@ -161,7 +173,7 @@ describe('taps', () => {
 
   test('motion right after a tap waits behind its release', async () => {
     const { stdin, log, input } = setup({ minClickMs: 20 });
-    stdin.emit('data', tap(10, 5) + '\x1b[<35;12;5M');
+    stdin.emit('data', `${tap(10, 5)}\x1b[<35;12;5M`);
     expect(types(log)).toEqual(['pointermove', 'pointerdown']);
     await wait(30);
     expect(types(log)).toEqual(['pointermove', 'pointerdown', 'pointerup', 'pointermove']);
@@ -178,7 +190,7 @@ describe('taps', () => {
 
   test('losing focus delivers a pending release before the blur', () => {
     const { stdin, log, input } = setup({ minClickMs: 20 });
-    stdin.emit('data', tap(10, 5) + '\x1b[O');
+    stdin.emit('data', `${tap(10, 5)}\x1b[O`);
     expect(types(log)).toEqual(['pointermove', 'pointerdown', 'pointerup', 'blur']);
     input.stop();
   });
