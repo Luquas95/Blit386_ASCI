@@ -58,10 +58,13 @@ if ! pactl -s "unix:$sock" info >/dev/null 2>&1; then
     pulseaudio --start --load="$sound_module" --exit-idle-time=180 >/dev/null 2>&1 || true
   fi
 fi
-# An anonymous TCP listener (a common manual setup for desktops in proot) lets any app on the phone use the sound
+# A TCP listener without a password (anonymous or by IP) (a common manual setup for desktops in proot) lets any app on the phone use the sound
 # server, microphone included: close it, and say so.
 { pactl list short modules 2>/dev/null || true; } |
-  awk '$2 == "module-native-protocol-tcp" && /auth-anonymous=1/ { print $1 }' |
+  awk '$2 == "module-native-protocol-tcp" {
+    a = tolower($0)
+    if (a ~ /auth-anonymous=["'"'"']?(1|y|t|yes|true|on)/ || a ~ /auth-ip-acl=/) print $1
+  }' |
   while read -r id; do
     if pactl unload-module "$id" 2>/dev/null; then
       echo "blit-play: closed PulseAudio's open TCP port (any app on the phone could use it); sound now goes through a private socket" >&2

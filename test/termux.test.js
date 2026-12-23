@@ -69,6 +69,19 @@ describe('blit-play', () => {
     expect(r.stderr.toString()).toContain('closed');
   });
 
+  test('recognises every spelling of an open TCP port', () => {
+    const rows = ['21\tmodule-native-protocol-tcp\tauth-anonymous=TRUE', '22\tmodule-native-protocol-tcp\tauth-ip-acl=127.0.0.1', '23\tmodule-native-protocol-tcp\tauth-cookie=/x'];
+    const pactl = `if [ "$1 $2 $3" = "list short modules" ]; then printf '${rows.join('\\n')}\\n'; fi; exit 0`;
+    const sb = sandbox({ pactl, pulseaudio: 'exit 0', 'proot-distro': 'exit 0' });
+    const game = join(sb.home, 'g');
+    mkdirSync(game);
+    writeFileSync(join(game, 'package.json'), '{}');
+    sb.run('termux/blit-play', [game]);
+    expect(sb.log()).toContain('pactl unload-module 21');
+    expect(sb.log()).toContain('pactl unload-module 22');
+    expect(sb.log()).not.toContain('pactl unload-module 23');
+  });
+
   test('a half-finished install is installed again', () => {
     const src = readFileSync(join(root, 'termux/blit-play'), 'utf8');
     expect(src).toContain('[ ! -e node_modules/.bin/blit-term ]');
