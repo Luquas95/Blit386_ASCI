@@ -9,6 +9,10 @@
 #   BLIT_TERM_REF branch or tag of blit-term to install (default: main)
 set -euo pipefail
 
+# Everything runs from main, called on the last line: with `curl | bash` a command that reads stdin (dpkg asking
+# about a config file) or a download cut short can then not run half a script.
+main() {
+
 REPO=Luquas95/Blit386_ASCI
 REF="${BLIT_TERM_REF:-main}"
 DISTRO="${BLIT_DISTRO:-ubuntu}"
@@ -56,9 +60,15 @@ if [ ! -x /opt/bun/bin/bun ]; then curl -fsSL https://bun.sh/install | SHELL=/bi
 proot-distro login "$DISTRO" -- /bin/bash -c "$inner"
 
 say "Termux settings"
+# Termux reads ~/.termux/termux.properties, else ~/.config/termux/termux.properties: edit the one in use.
 props="$HOME/.termux/termux.properties"
-mkdir -p "$HOME/.termux"
+if [ ! -e "$props" ] && [ -e "$HOME/.config/termux/termux.properties" ]; then
+  props="$HOME/.config/termux/termux.properties"
+fi
+mkdir -p "$(dirname "$props")"
 touch "$props"
+# A file without a final newline would glue our first line to its last setting.
+if [ -s "$props" ] && [ -n "$(tail -c1 "$props")" ]; then echo >>"$props"; fi
 [ -e "$props.bak" ] || cp "$props" "$props.bak"
 # Volume buttons change the volume (Termux takes them as Ctrl / Fn otherwise).
 if grep -q '^[[:space:]]*volume-keys' "$props"; then
@@ -88,3 +98,6 @@ cat <<'EOF'
   blit-play <game>
 Tap the game to click, use the arrow keys above the keyboard; Ctrl+C quits.
 EOF
+}
+
+main "$@"
