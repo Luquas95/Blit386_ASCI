@@ -30,15 +30,21 @@ function redirectConsole(logFile, echo) {
   mkdirSync(dirname(logFile), { recursive: true });
   const stream = createWriteStream(logFile, { flags: 'w' });
   const errors = [];
+  const ignored = [];
   for (const level of ['log', 'info', 'warn', 'error', 'debug']) {
     console[level] = (...args) => {
       const line = `${new Date().toISOString()} ${level.toUpperCase().padEnd(5)} ${format(...args)}\n`;
       stream.write(line);
-      if (level === 'error') errors.push(format(...args));
+      if (level === 'error') {
+        const message = format(...args);
+        if (!ignored.some((re) => re.test(message))) errors.push(message);
+      }
       echo?.(level, line);
     };
   }
-  return { stream, errors };
+  /** Errors matching `re` still go to the log but do not count as the game's errors. */
+  const ignore = (re) => ignored.push(re);
+  return { stream, errors, ignore };
 }
 
 /** Fake terminal for headless runs: fixed size, collects everything written. */
@@ -105,10 +111,16 @@ export async function run(o) {
     if (gpuInfo) console.log(`[blit-term] WebGPU adapter: ${gpuInfo.description}`);
   }
 
+  // Without sound the engine cannot create its AudioContext and logs that as an error. The game runs fine silent,
+  // so that one is not the game's error; a missing sound library gets one plain line when the game ends instead.
+  let noSoundReason = null;
   if (o.isAudioEnabled !== false) {
     const isMuted = o.isMuted ?? !!headless;
-    if (await installAudio({ isMuted })) console.log(`[blit-term] Audio: node-web-audio-api${isMuted ? ' (muted)' : ''}`);
+    const audio = await installAudio({ isMuted });
+    if (audio.isInstalled) console.log(`[blit-term] Audio: node-web-audio-api${isMuted ? ' (muted)' : ''}`);
+    else noSoundReason = audio.reason;
   }
+  if (o.isAudioEnabled === false || noSoundReason) log.ignore(/Failed to create the audio context/);
 
   let search = o.search ?? '';
   if (backend === 'software' || (backend === 'auto' && !gpuInfo)) {
@@ -169,6 +181,7 @@ export async function run(o) {
     attempt(() => log.stream.end());
     // stdout, not stderr: in interactive mode stderr is redirected to a file.
     if (message) attempt(() => process.stdout.write(`${message}\n`));
+    if (noSoundReason && !headless) attempt(() => process.stdout.write(`blit-term: no sound (${noSoundReason}). See "No sound" in the README.\n`));
     if (log.errors.length && !headless) {
       attempt(() => process.stdout.write(`blit-term: the game logged ${log.errors.length} error(s). Last: ${log.errors.at(-1)}\nFull log: ${logFile}\n`));
     }
