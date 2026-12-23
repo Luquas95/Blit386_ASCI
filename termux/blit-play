@@ -48,14 +48,19 @@ esac
 # Android apps cannot open. Never a TCP port: any app on the phone could connect to that.
 sock="${TMPDIR:-$PREFIX/tmp}/blit-play-pulse.sock"
 sound_module="module-native-protocol-unix socket=$sock auth-anonymous=1"
-if ! pulseaudio --check 2>/dev/null; then
+if ! pactl -s "unix:$sock" info >/dev/null 2>&1; then
   rm -f "$sock"
-  pulseaudio --start --load="$sound_module" --exit-idle-time=180 >/dev/null 2>&1 || true
-elif [ ! -S "$sock" ]; then
-  # shellcheck disable=SC2086 # module arguments are separate words
-  pactl load-module $sound_module >/dev/null 2>&1 || true
+  if pactl info >/dev/null 2>&1; then
+    # shellcheck disable=SC2086 # module arguments are separate words
+    pactl load-module $sound_module >/dev/null 2>&1 || true
+  else
+    pulseaudio --start --load="$sound_module" --exit-idle-time=180 >/dev/null 2>&1 || true
+  fi
 fi
-[ -S "$sock" ] || echo "blit-play: PulseAudio did not start, the game will be silent" >&2
+# An anonymous TCP listener (an old manual setup) would let any app on the phone use the sound server: close it.
+pactl list short modules 2>/dev/null | awk '$2 == "module-native-protocol-tcp" && /auth-anonymous=1/ { print $1 }' |
+  while read -r id; do pactl unload-module "$id" 2>/dev/null || echo "blit-play: could not close an open sound port" >&2; done
+pactl -s "unix:$sock" info >/dev/null 2>&1 || echo "blit-play: PulseAudio did not start, the game will be silent" >&2
 
 # Inside the container. --backend=copyfile: proot fakes hard links, and a hard-linked blit-term cannot find its own
 # files (Cannot find module '../src/run.js').
@@ -70,4 +75,5 @@ if [ -e node_modules/.bin/blit-term ]; then exec node_modules/.bin/blit-term "$@
 exec blit-term "$@"
 '
 exec proot-distro login "$DISTRO" --work-dir "$dir" -e BLIT_TERM_TERMUX=1 -e "PULSE_SERVER=unix:$sock" \
+  -e PULSE_CLIENTCONFIG=/etc/blit-play/pulse-client.conf \
   -- /bin/bash -c "$inner" blit-play "${args[@]}"

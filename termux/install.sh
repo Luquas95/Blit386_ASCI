@@ -42,8 +42,11 @@ apt-get update -q
 pick() { for p in "$@"; do if apt-cache show "$p" >/dev/null 2>&1; then echo "$p"; return; fi; done; }
 apt-get install -y -q curl unzip git ca-certificates libasound2-plugins libdbus-1-3 \
   "$(pick libasound2t64 libasound2)" "$(pick libpipewire-0.3-0t64 libpipewire-0.3-0)"
-# ALSA (which blit-term uses) -> PulseAudio in Termux.
+# ALSA (which blit-term uses) -> PulseAudio in Termux. The server runs outside this container, so the client must not
+# use shared memory with it (else "Protocol error"); blit-play points PULSE_CLIENTCONFIG at this file.
 printf "pcm.!default { type pulse }\nctl.!default { type pulse }\n" > /etc/asound.conf
+mkdir -p /etc/blit-play
+printf "enable-shm = no\nenable-memfd = no\n" > /etc/blit-play/pulse-client.conf
 export BUN_INSTALL=/opt/bun
 if [ ! -x /opt/bun/bin/bun ]; then curl -fsSL https://bun.sh/install | SHELL=/bin/sh bash; fi
 # --backend=copyfile: proot fakes hard links, and a hard-linked blit-term cannot find its own files.
