@@ -102,10 +102,92 @@ describe('quit, focus and mouse', () => {
   test('mouse becomes pointer events in canvas pixels', () => {
     const { stdin, log, input } = setup();
     stdin.emit('data', '\x1b[<0;10;5M\x1b[<32;11;5M\x1b[<0;11;5m\x1b[<65;1;1M');
-    expect(log.map((e) => e.type)).toEqual(['pointerdown', 'pointermove', 'pointerup', 'wheel']);
-    expect(log[0]).toMatchObject({ x: 20, y: 20, buttons: 1 });
-    expect(log[1]).toMatchObject({ x: 22, buttons: 1 });
-    expect(log[2]).toMatchObject({ buttons: 0 });
+    // The first press moves the pointer there first; the quick release goes out before the wheel.
+    expect(log.map((e) => e.type)).toEqual(['pointermove', 'pointerdown', 'pointermove', 'pointerup', 'wheel']);
+    expect(log[0]).toMatchObject({ x: 20, y: 20, buttons: 0 });
+    expect(log[1]).toMatchObject({ x: 20, y: 20, buttons: 1 });
+    expect(log[2]).toMatchObject({ x: 22, buttons: 1 });
+    expect(log[3]).toMatchObject({ buttons: 0 });
     input.stop();
+  });
+});
+
+// Termux and some other terminals send a tap as press and release at the same instant, with no motion before it.
+// The engine samples buttons once per frame, so such a click would be lost; it must reach the game as a real click.
+describe('taps', () => {
+  const tap = (col, row) => `\x1b[<0;${col};${row}M\x1b[<0;${col};${row}m`;
+  const types = (log) => log.map((e) => e.type);
+
+  test('a tap arrives as move, down, and a delayed up', async () => {
+    const { stdin, log, input } = setup({ minClickMs: 20 });
+    stdin.emit('data', tap(10, 5));
+    expect(types(log)).toEqual(['pointermove', 'pointerdown']);
+    expect(log[1]).toMatchObject({ x: 20, y: 20, buttons: 1 });
+    await wait(30);
+    expect(types(log)).toEqual(['pointermove', 'pointerdown', 'pointerup']);
+    expect(log[2]).toMatchObject({ x: 20, y: 20, buttons: 0 });
+    input.stop();
+  });
+
+  test('no synthetic move when the pointer is already there', async () => {
+    const { stdin, log, input } = setup({ minClickMs: 20 });
+    stdin.emit('data', '\x1b[<35;10;5M');
+    stdin.emit('data', tap(10, 5));
+    expect(types(log)).toEqual(['pointermove', 'pointerdown']);
+    await wait(30);
+    input.stop();
+  });
+
+  test('a second tap flushes the pending release first', async () => {
+    const { stdin, log, input } = setup({ minClickMs: 20 });
+    stdin.emit('data', tap(10, 5) + tap(20, 5));
+    expect(types(log)).toEqual(['pointermove', 'pointerdown', 'pointerup', 'pointermove', 'pointerdown']);
+    expect(log[2]).toMatchObject({ x: 20, buttons: 0 });
+    expect(log[4]).toMatchObject({ x: 40, buttons: 1 });
+    await wait(30);
+    expect(types(log).at(-1)).toBe('pointerup');
+    expect(types(log).filter((t) => t === 'pointerup')).toHaveLength(2);
+    input.stop();
+  });
+
+  test('a slow click is not delayed', async () => {
+    const { stdin, log, input } = setup({ minClickMs: 20 });
+    stdin.emit('data', '\x1b[<0;10;5M');
+    await wait(30);
+    stdin.emit('data', '\x1b[<0;10;5m');
+    expect(types(log).at(-1)).toBe('pointerup');
+    input.stop();
+  });
+
+  test('motion right after a tap waits behind its release', async () => {
+    const { stdin, log, input } = setup({ minClickMs: 20 });
+    stdin.emit('data', tap(10, 5) + '\x1b[<35;12;5M');
+    expect(types(log)).toEqual(['pointermove', 'pointerdown']);
+    await wait(30);
+    expect(types(log)).toEqual(['pointermove', 'pointerdown', 'pointerup', 'pointermove']);
+    expect(log[3]).toMatchObject({ x: 24 });
+    input.stop();
+  });
+
+  test('release without a press goes out at once', () => {
+    const { stdin, log, input } = setup({ minClickMs: 20 });
+    stdin.emit('data', '\x1b[<3;10;5m');
+    expect(types(log)).toContain('pointerup');
+    input.stop();
+  });
+
+  test('losing focus delivers a pending release before the blur', () => {
+    const { stdin, log, input } = setup({ minClickMs: 20 });
+    stdin.emit('data', tap(10, 5) + '\x1b[O');
+    expect(types(log)).toEqual(['pointermove', 'pointerdown', 'pointerup', 'blur']);
+    input.stop();
+  });
+
+  test('stop cancels a pending release', async () => {
+    const { stdin, log, input } = setup({ minClickMs: 20 });
+    stdin.emit('data', tap(10, 5));
+    input.stop();
+    await wait(30);
+    expect(types(log)).not.toContain('pointerup');
   });
 });
