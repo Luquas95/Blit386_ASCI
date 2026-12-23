@@ -43,7 +43,19 @@ export class Input {
    * @param {EventTarget} o.canvas pointer events go here
    * @param {() => void} o.onQuit
    */
-  constructor({ stdin, stdout, screen, targets, canvas, onQuit, layout = 'us', repeatDelayMs = 500, repeatWindowMs = 100, isMouseEnabled = true, minClickMs = 34 }) {
+  constructor({
+    stdin,
+    stdout,
+    screen,
+    targets,
+    canvas,
+    onQuit,
+    layout = 'us',
+    repeatDelayMs = 500,
+    repeatWindowMs = 100,
+    isMouseEnabled = true,
+    minClickMs = 34,
+  }) {
     this.stdin = stdin;
     this.stdout = stdout;
     this.screen = screen;
@@ -187,7 +199,13 @@ export class Input {
       ctrlKey: !!mods.ctrl,
       altKey: !!mods.alt,
       metaKey: !!mods.meta,
-      location: code.endsWith('Right') ? 2 : code.endsWith('Left') && /Shift|Control|Alt|Meta/.test(code) ? 1 : code.startsWith('Numpad') ? 3 : 0,
+      location: code.endsWith('Right')
+        ? 2
+        : code.endsWith('Left') && /Shift|Control|Alt|Meta/.test(code)
+          ? 1
+          : code.startsWith('Numpad')
+            ? 3
+            : 0,
     };
     // Bubble by hand: canvas -> container -> body -> document -> window.
     for (const target of this.targets) {
@@ -215,7 +233,16 @@ export class Input {
     const mods = t.mods;
     if (t.kind === 'wheel') {
       this.canvas.dispatchEvent(
-        new WheelEvent('wheel', { clientX: p.x, clientY: p.y, deltaX: t.deltaX * 3, deltaY: t.deltaY * 3, deltaMode: 1, shiftKey: mods.shift, ctrlKey: mods.ctrl, altKey: mods.alt }),
+        new WheelEvent('wheel', {
+          clientX: p.x,
+          clientY: p.y,
+          deltaX: t.deltaX * 3,
+          deltaY: t.deltaY * 3,
+          deltaMode: 1,
+          shiftKey: mods.shift,
+          ctrlKey: mods.ctrl,
+          altKey: mods.alt,
+        }),
       );
       return;
     }
@@ -229,7 +256,7 @@ export class Input {
       // SGR releases carry the button; some terminals report 3 ("any").
       this.#buttons &= bit ? ~bit : 0;
       const buttons = this.#buttons;
-      const send = () => this.#pointer('pointerup', p, t.button < 0 ? 0 : t.button, buttons, mods);
+      const send = () => this.#pointer('pointerup', p, Math.max(0, t.button), buttons, mods);
       const wait = bit ? this.minClickMs - (performance.now() - this.#downAt) : 0;
       if (wait > 0) {
         this.#pendingUp = { sends: [send], timer: setTimeout(() => this.#flushPendingUp(), wait) };

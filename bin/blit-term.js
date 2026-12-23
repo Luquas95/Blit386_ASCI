@@ -132,14 +132,17 @@ const search = params.size ? `?${params}` : '';
 const [cols, rows] = values.size.split('x').map(Number);
 if (!(cols > 0 && rows > 0)) fail(`--size must look like 160x60 (got "${values.size}")`);
 
-const defaultLog = join(process.env.XDG_STATE_HOME ?? join(process.env.HOME ?? '.', '.local/state'), 'blit-term/last.log');
+const defaultLog = join(
+  process.env.XDG_STATE_HOME ?? join(process.env.HOME ?? '.', '.local/state'),
+  'blit-term/last.log',
+);
 const logFile = values.log ? resolve(values.log) : defaultLog;
 
 // Native code (Dawn, Mesa, audio backends) writes straight to stderr, which
 // would scribble over the picture. In interactive mode we run ourselves again
 // as a child whose stderr goes to a file; stdin/stdout stay on the terminal.
 if (!values.headless && !process.env.BLIT_TERM_CHILD) {
-  const stderrFile = logFile.replace(/\.log$/, '') + '.stderr.log';
+  const stderrFile = `${logFile.replace(/\.log$/, '')}.stderr.log`;
   mkdirSync(dirname(stderrFile), { recursive: true });
   const child = Bun.spawn([process.execPath, import.meta.path, ...process.argv.slice(2)], {
     stdin: 'inherit',
@@ -184,7 +187,14 @@ const options = {
     isMouseEnabled: !values['no-mouse'],
   },
   headless: values.headless
-    ? { frames: positiveNumber('frames', values.frames), at: values.at === undefined ? undefined : Number(values.at), cols, rows, png: values.png && resolve(values.png), ansi: values.ansi && resolve(values.ansi) }
+    ? {
+        frames: positiveNumber('frames', values.frames),
+        at: values.at === undefined ? undefined : Number(values.at),
+        cols,
+        rows,
+        png: values.png && resolve(values.png),
+        ansi: values.ansi && resolve(values.ansi),
+      }
     : null,
 };
 

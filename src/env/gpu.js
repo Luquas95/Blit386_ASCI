@@ -59,7 +59,9 @@ export async function installGpu({ unwrap, dawnOptions = [] }) {
             return async (desc) => {
               const device = await requestDevice(desc);
               patchQueue(device.queue, unwrap);
-              device.addEventListener?.('uncapturederror', (e) => console.error('[blit-term] WebGPU error:', e.error?.message ?? e));
+              device.addEventListener?.('uncapturederror', (e) =>
+                console.error('[blit-term] WebGPU error:', e.error?.message ?? e),
+              );
               return device;
             };
           }
@@ -75,5 +77,8 @@ export async function installGpu({ unwrap, dawnOptions = [] }) {
   };
 
   const info = probe.info ?? {};
-  return { gpu: wrappedGpu, description: [info.vendor, info.description || info.architecture].filter(Boolean).join(' ') || 'unknown adapter' };
+  return {
+    gpu: wrappedGpu,
+    description: [info.vendor, info.description || info.architecture].filter(Boolean).join(' ') || 'unknown adapter',
+  };
 }

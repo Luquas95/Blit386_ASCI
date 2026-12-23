@@ -85,8 +85,14 @@ describe('Screen', () => {
     expect(s.layout).toMatchObject({ width: 20, height: 20, offsetX: 2, offsetY: 0 });
     const { top, bottom } = parseHalfBlocks(out.chunks.join(''), 24, 10);
     const cell = (cx, cy) => [top[cy * 24 + cx], bottom[cy * 24 + cx]];
-    expect(cell(2, 0)).toEqual([[0, 0, 100], [0, 0, 100]]);
-    expect(cell(2 + 19, 9)).toEqual([[180, 180, 100], [180, 180, 100]]);
+    expect(cell(2, 0)).toEqual([
+      [0, 0, 100],
+      [0, 0, 100],
+    ]);
+    expect(cell(2 + 19, 9)).toEqual([
+      [180, 180, 100],
+      [180, 180, 100],
+    ]);
     expect(cell(0, 0)).toEqual([null, null]);
   });
 
@@ -104,9 +110,15 @@ describe('Screen', () => {
   test('only changed cells are rewritten', () => {
     const out = new FakeOut(10, 5);
     const s = new Screen(out, { colors: 'truecolor', scale: 'average', zoom: 'auto', isStatusVisible: false });
-    s.draw(frameOf(10, 10, () => [0, 0, 0]), { x: 10, y: 10 });
+    s.draw(
+      frameOf(10, 10, () => [0, 0, 0]),
+      { x: 10, y: 10 },
+    );
     out.chunks.length = 0;
-    s.draw(frameOf(10, 10, (x, y) => (x === 3 && y === 4 ? [255, 0, 0] : [0, 0, 0])), { x: 10, y: 10 });
+    s.draw(
+      frameOf(10, 10, (x, y) => (x === 3 && y === 4 ? [255, 0, 0] : [0, 0, 0])),
+      { x: 10, y: 10 },
+    );
     const text = out.chunks.join('');
     expect(text.match(/▀/g)).toHaveLength(1);
     expect(text).toContain('\x1b[3;4H');
@@ -117,7 +129,10 @@ describe('Screen', () => {
     const s = new Screen(out, { colors: 'truecolor', scale: 'average', zoom: 'auto', isStatusVisible: false });
     // canvas twice the logical size, like BLIT386's default drawingBufferSize;
     // zoom 5 -> 20x20 px picture starting at column 6
-    s.draw(frameOf(8, 8, () => [0, 0, 0]), { x: 4, y: 4 });
+    s.draw(
+      frameOf(8, 8, () => [0, 0, 0]),
+      { x: 4, y: 4 },
+    );
     expect(s.cellToCanvas(6, 1)).toMatchObject({ x: 0.2, y: 0.2, isInside: true });
     expect(s.cellToCanvas(25, 10)).toMatchObject({ x: 7.8, y: 7.4, isInside: true });
     expect(s.cellToCanvas(1, 1).isInside).toBe(false);
@@ -126,7 +141,10 @@ describe('Screen', () => {
   test('256-color mode uses indexed SGR', () => {
     const out = new FakeOut(4, 2);
     const s = new Screen(out, { colors: '256', scale: 'average', zoom: 'auto', isStatusVisible: false });
-    s.draw(frameOf(4, 4, () => [255, 0, 0]), { x: 4, y: 4 });
+    s.draw(
+      frameOf(4, 4, () => [255, 0, 0]),
+      { x: 4, y: 4 },
+    );
     expect(out.chunks.join('')).toContain('48;5;196m');
   });
 });

@@ -389,7 +389,16 @@ function mouseToken(b, x, y, isRelease) {
   if (b & 64) {
     const step = (b & 1) === 0 ? -1 : 1;
     const isHorizontal = !!(b & 2);
-    return { type: 'mouse', kind: 'wheel', button: -1, deltaX: isHorizontal ? step : 0, deltaY: isHorizontal ? 0 : step, x, y, mods };
+    return {
+      type: 'mouse',
+      kind: 'wheel',
+      button: -1,
+      deltaX: isHorizontal ? step : 0,
+      deltaY: isHorizontal ? 0 : step,
+      x,
+      y,
+      mods,
+    };
   }
   const isMotion = !!(b & 32);
   const low = b & 3;

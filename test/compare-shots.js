@@ -51,14 +51,18 @@ async function pixels(file) {
 function diff(ref, got) {
   const kx = got.width / ref.width;
   const ky = got.height / ref.height;
-  if (!Number.isInteger(kx) || !Number.isInteger(ky)) return { error: `size ${got.width}x${got.height} is not a multiple of ${ref.width}x${ref.height}` };
+  if (!Number.isInteger(kx) || !Number.isInteger(ky))
+    return { error: `size ${got.width}x${got.height} is not a multiple of ${ref.width}x${ref.height}` };
   let changed = 0;
   let total = 0;
   for (let y = 0; y < ref.height; y++) {
     for (let x = 0; x < ref.width; x++) {
       const i = (y * ref.width + x) * 4;
       const j = (y * ky * got.width + x * kx) * 4;
-      const d = Math.abs(ref.data[i] - got.data[j]) + Math.abs(ref.data[i + 1] - got.data[j + 1]) + Math.abs(ref.data[i + 2] - got.data[j + 2]);
+      const d =
+        Math.abs(ref.data[i] - got.data[j]) +
+        Math.abs(ref.data[i + 1] - got.data[j + 1]) +
+        Math.abs(ref.data[i + 2] - got.data[j + 2]);
       if (d > 6) changed++;
       total++;
     }
@@ -78,7 +82,23 @@ for (const slug of slugs) {
     }
     const png = join(out, `${slug}.${pose.id}.${values.backend}.png`);
     const proc = Bun.spawnSync(
-      [process.execPath, cli, '--headless', '--dev', '--backend', values.backend, '--at', String(pose.at), '--query', 'embed&capture', '--png', png, '--log', join(out, `${slug}.${pose.id}.log`), join(demos, 'src', `${slug}.js`)],
+      [
+        process.execPath,
+        cli,
+        '--headless',
+        '--dev',
+        '--backend',
+        values.backend,
+        '--at',
+        String(pose.at),
+        '--query',
+        'embed&capture',
+        '--png',
+        png,
+        '--log',
+        join(out, `${slug}.${pose.id}.log`),
+        join(demos, 'src', `${slug}.js`),
+      ],
       { stderr: 'pipe', stdout: 'pipe', timeout: 60_000 },
     );
     const summary = proc.stdout.toString().trim().split('\n').at(-1) ?? '';
@@ -92,8 +112,16 @@ for (const slug of slugs) {
     try {
       errors = JSON.parse(summary).errors;
     } catch {}
-    rows.push({ slug, pose: pose.id, result: d.error ?? `${d.percent.toFixed(2)}% differ (${d.changed}/${d.total})`, errors });
+    rows.push({
+      slug,
+      pose: pose.id,
+      result: d.error ?? `${d.percent.toFixed(2)}% differ (${d.changed}/${d.total})`,
+      errors,
+    });
   }
 }
 
-for (const r of rows) process.stdout.write(`${r.slug.padEnd(24)} ${r.pose.padEnd(10)} ${r.result}${r.errors ? `  [${r.errors} logged errors]` : ''}\n`);
+for (const r of rows)
+  process.stdout.write(
+    `${r.slug.padEnd(24)} ${r.pose.padEnd(10)} ${r.result}${r.errors ? `  [${r.errors} logged errors]` : ''}\n`,
+  );
