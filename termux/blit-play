@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+# blit-play: play a BLIT386 game in Termux on Android. Installed by termux/install.sh.
+#
+#   blit-play [game-folder] [blit-term options]
+#
+# The game folder (default: the current one) must lie in the Termux home folder, e.g. ~/games/my-game: the Linux
+# container that runs Bun sees it at the same path. On the first run the game's dependencies are installed.
+set -euo pipefail
+
+DISTRO="${BLIT_DISTRO:-ubuntu}"
+
+die() {
+  printf 'blit-play: %s\n' "$*" >&2
+  exit 1
+}
+
+if [ "${1:-}" = "-h" ] || [ "${1:-}" = "--help" ]; then
+  cat <<'EOF'
+Usage: blit-play [game-folder] [blit-term options]
+
+Plays the BLIT386 game in game-folder (default: the current folder) with
+blit-term. The folder must be in the Termux home folder, e.g. ~/games/my-game.
+Other options go to blit-term; see them with: blit-play . --help-term
+EOF
+  exit 0
+fi
+
+dir=.
+if [ $# -gt 0 ] && [ "${1#-}" = "$1" ]; then
+  dir=$1
+  shift
+fi
+args=()
+for a in "$@"; do
+  if [ "$a" = "--help-term" ]; then args+=(--help); else args+=("$a"); fi
+done
+
+[ -d "$dir" ] || die "no such folder: $dir"
+dir=$(cd "$dir" && pwd -P)
+case "$dir/" in
+  /data/data/com.termux/*) ;;
+  *) die "$dir is outside the Termux home folder, so the game cannot see it. Put games in ~/games/<game>." ;;
+esac
+[ -f "$dir/package.json" ] || die "$dir is not a game folder (no package.json)"
+
+# Sound: blit-term plays through ALSA -> PulseAudio; PulseAudio runs here in Termux and talks to Android.
+if ! pulseaudio --check 2>/dev/null; then
+  pulseaudio --start --load="module-native-protocol-tcp auth-ip-acl=127.0.0.1 auth-anonymous=1" --exit-idle-time=-1 \
+    >/dev/null 2>&1 || echo "blit-play: PulseAudio did not start, the game will be silent" >&2
+fi
+
+# Inside the container. --backend=copyfile: proot fakes hard links, and a hard-linked blit-term cannot find its own
+# files (Cannot find module '../src/run.js').
+# shellcheck disable=SC2016 # expanded inside the container
+inner='
+export PATH=/opt/bun/bin:$PATH
+if [ ! -d node_modules ]; then
+  echo "blit-play: installing the game'"'"'s dependencies (once)..."
+  bun install --backend=copyfile || exit 1
+fi
+if [ -e node_modules/.bin/blit-term ]; then exec node_modules/.bin/blit-term "$@"; fi
+exec blit-term "$@"
+'
+exec proot-distro login "$DISTRO" --work-dir "$dir" -e BLIT_TERM_TERMUX=1 -e PULSE_SERVER=tcp:127.0.0.1 \
+  -- /bin/bash -c "$inner" blit-play "${args[@]}"
