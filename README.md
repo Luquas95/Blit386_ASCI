@@ -35,7 +35,8 @@ Quit with `Ctrl+C`. The full steps, from a fresh machine, are below.
 
 ### 1. Requirements
 
-- **Linux or macOS.** Windows is not supported natively.
+- **Linux or macOS**, or **Android in Termux** (see [Android (Termux)](#android-termux), it has its own installer).
+  Windows is not supported natively.
 - **A terminal with truecolor** (24-bit color), which most current terminals have: Kitty, WezTerm, Ghostty, foot,
   iTerm2, GNOME Terminal, Konsole and others. Kitty, WezTerm, Ghostty and foot are best, because they report key releases (see
   [What differs](#what-is-the-same-as-in-the-browser)). Older terminals work with `--colors 256`.
@@ -121,6 +122,46 @@ bun remove blit386-term                     # from a game project
 bun remove -g blit386-term                  # global
 ```
 
+## Android (Termux)
+
+Bun has no Android build, so on Android `blit-term` runs in a small Linux container inside
+[Termux](https://termux.dev) (proot-distro, Ubuntu). One script sets everything up; run it in Termux:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Luquas95/Blit386_ASCI/main/termux/install.sh | bash
+```
+
+It installs proot-distro and PulseAudio in Termux, and inside the container the sound libraries, Bun and `blit-term`.
+It also changes two Termux settings (`~/.termux/termux.properties`, the old file is kept as `termux.properties.bak`):
+the volume buttons change the volume again (Termux otherwise uses them as Ctrl and Fn), and a key row for games
+(arrows, Space, Enter, Esc) replaces the default one, unless you already set your own `extra-keys`. Running the
+script again only adds what is missing.
+
+Then put games in `~/games` and play them with `blit-play`:
+
+```bash
+cd ~/games
+git clone https://github.com/<someone>/<game>.git
+blit-play <game>               # the first run installs the game's dependencies
+blit-play <game> --status      # blit-term options go after the folder
+```
+
+The game folder must be inside the Termux home folder: the container sees only that. Quit with `Ctrl+C` (on the
+key row: `CTRL`, then `c`).
+
+What differs on a phone or tablet:
+
+- **Touch:** a tap is a mouse click where you tap. Dragging a finger does nothing (Termux does not report it), and a
+  long press selects text instead.
+- **Keys** come from the key row or a Bluetooth keyboard. A touch key cannot be held: one tap holds it for 250 ms
+  (`--repeat-delay`); the arrows on the key row repeat while you hold them.
+- **Picture:** always the software renderer (no Vulkan inside the container), which is fast enough for 60 fps. A
+  10-inch tablet in landscape shows about 232 x 68 cells with the keyboard hidden, so a 128x80 game fits 1:1 and a
+  320x240 game is shrunk. Pinch the Termux window to change the font size.
+- **Sound** is about 0.1 s late. Media volume applies (not the ringer).
+- **Installing a game by hand** inside the container needs `bun install --backend=copyfile`: proot fakes hard links,
+  and a hard-linked `blit-term` fails with `Cannot find module '../src/run.js'`. `blit-play` does this for you.
+
 ## Troubleshooting
 
 | Problem | Fix |
@@ -128,7 +169,8 @@ bun remove -g blit386-term                  # global
 | `bun: command not found` | See [Install Bun](#2-install-bun): open a new terminal, or add Bun to `~/.profile`. |
 | `error: Script not found "term"` | Run it in the game's folder, and check that `package.json` has the `term` script. |
 | The picture is blurry | The terminal is smaller than the game; see the size rule in [Play](#5-play). `--scale nearest` keeps it sharp but drops pixels. |
-| No sound | Install the sound library from [step 3](#3-optional-system-libraries). The engine also waits for the first key press before it plays anything, as in a browser. |
+| No sound | Install the sound library from [step 3](#3-optional-system-libraries). The engine also waits for the first key press before it plays anything, as in a browser. In Termux: start games with `blit-play` (it starts PulseAudio) and turn up the media volume. |
+| `Cannot find module '../src/run.js'` (Termux) | The game's dependencies were installed with hard links. Delete `node_modules` and run `blit-play` again, or `bun install --backend=copyfile` inside the container. |
 | Keys stick or repeat | Your terminal has no key-release reports (tmux and most older terminals). Use Kitty, WezTerm, Ghostty or foot, or tune `--repeat-delay` to your keyboard's autorepeat delay. |
 | `Ctrl+C` does not quit | Some web terminals keep `Ctrl+C` for themselves. Close the tab, or run `pkill -f blit-term` from another terminal. |
 | Anything else | Read the logs: `~/.local/state/blit-term/last.log` (the game's console) and `last.stderr.log` (native libraries). |
