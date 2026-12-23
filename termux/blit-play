@@ -37,8 +37,9 @@ done
 
 [ -d "$dir" ] || die "no such folder: $dir"
 dir=$(cd "$dir" && pwd -P)
+home=$(cd "$HOME" && pwd -P)
 case "$dir/" in
-  /data/data/com.termux/*) ;;
+  "$home"/* | /data/data/com.termux/*) ;;
   *) die "$dir is outside the Termux home folder, so the game cannot see it. Put games in ~/games/<game>." ;;
 esac
 [ -f "$dir/package.json" ] || die "$dir is not a game folder (no package.json)"
@@ -57,9 +58,17 @@ if ! pactl -s "unix:$sock" info >/dev/null 2>&1; then
     pulseaudio --start --load="$sound_module" --exit-idle-time=180 >/dev/null 2>&1 || true
   fi
 fi
-# An anonymous TCP listener (an old manual setup) would let any app on the phone use the sound server: close it.
-pactl list short modules 2>/dev/null | awk '$2 == "module-native-protocol-tcp" && /auth-anonymous=1/ { print $1 }' |
-  while read -r id; do pactl unload-module "$id" 2>/dev/null || echo "blit-play: could not close an open sound port" >&2; done
+# An anonymous TCP listener (a common manual setup for desktops in proot) lets any app on the phone use the sound
+# server, microphone included: close it, and say so.
+{ pactl list short modules 2>/dev/null || true; } |
+  awk '$2 == "module-native-protocol-tcp" && /auth-anonymous=1/ { print $1 }' |
+  while read -r id; do
+    if pactl unload-module "$id" 2>/dev/null; then
+      echo "blit-play: closed PulseAudio's open TCP port (any app on the phone could use it); sound now goes through a private socket" >&2
+    else
+      echo "blit-play: PulseAudio has an open TCP port that any app on the phone can use; could not close it" >&2
+    fi
+  done
 pactl -s "unix:$sock" info >/dev/null 2>&1 || echo "blit-play: PulseAudio did not start, the game will be silent" >&2
 
 # Inside the container. --backend=copyfile: proot fakes hard links, and a hard-linked blit-term cannot find its own
@@ -67,7 +76,7 @@ pactl -s "unix:$sock" info >/dev/null 2>&1 || echo "blit-play: PulseAudio did no
 # shellcheck disable=SC2016 # expanded inside the container
 inner='
 export PATH=/opt/bun/bin:$PATH
-if [ ! -d node_modules ]; then
+if [ ! -e node_modules/.bin/blit-term ]; then
   echo "blit-play: installing the game'"'"'s dependencies (once)..."
   bun install --backend=copyfile || exit 1
 fi
