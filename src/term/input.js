@@ -6,7 +6,11 @@
 // without an autorepeat, then `repeatWindowMs` after the last autorepeat.
 // As soon as one real release event is seen, guessing stops for good.
 //
-// Mouse: SGR reports become PointerEvents in canvas pixel coordinates.
+// Mouse: SGR reports become PointerEvents in canvas pixel coordinates. A tap
+// on a touch screen (Termux) arrives as press and release at the same instant
+// with no motion before it; the engine samples buttons once per frame, so the
+// pointer is moved there first and a release that follows its press within
+// `minClickMs` is held back until the press has lasted that long.
 
 import { KeyParser } from './keys.js';
 import { KeyboardEvent, PointerEvent, WheelEvent, FocusEvent } from '../env/events.js';
@@ -26,7 +30,9 @@ export class Input {
   #isKittyPushed = false;
   #isReleaseSeen = false;
   #buttons = 0;
-  #lastPointer = { x: 0, y: 0 };
+  #lastPointer = null;
+  #downAt = 0;
+  #pendingUp = null; // { timer, sends }: a held-back release and the motion that came after it
 
   /**
    * @param {object} o
@@ -37,7 +43,7 @@ export class Input {
    * @param {EventTarget} o.canvas pointer events go here
    * @param {() => void} o.onQuit
    */
-  constructor({ stdin, stdout, screen, targets, canvas, onQuit, layout = 'us', repeatDelayMs = 500, repeatWindowMs = 100, isMouseEnabled = true }) {
+  constructor({ stdin, stdout, screen, targets, canvas, onQuit, layout = 'us', repeatDelayMs = 500, repeatWindowMs = 100, isMouseEnabled = true, minClickMs = 34 }) {
     this.stdin = stdin;
     this.stdout = stdout;
     this.screen = screen;
@@ -47,6 +53,7 @@ export class Input {
     this.repeatDelayMs = repeatDelayMs;
     this.repeatWindowMs = repeatWindowMs;
     this.isMouseEnabled = isMouseEnabled;
+    this.minClickMs = minClickMs;
     this.#parser = new KeyParser({ layout });
   }
 
@@ -68,6 +75,8 @@ export class Input {
   stop() {
     this.stdin.off('data', this.#onData);
     clearTimeout(this.#escTimer);
+    clearTimeout(this.#pendingUp?.timer);
+    this.#pendingUp = null;
     for (const h of this.#held.values()) clearTimeout(h.timer);
     this.#held.clear();
     let seq = '';
@@ -160,6 +169,7 @@ export class Input {
   }
 
   releaseAll() {
+    this.#flushPendingUp();
     for (const [code, h] of [...this.#held]) this.#up(code, h.key, h.mods);
     if (this.#buttons) {
       this.#pointer('pointerup', this.#lastPointer, 0, 0, {});
@@ -190,6 +200,17 @@ export class Input {
   #handleMouse(t) {
     const p = this.screen.cellToCanvas(t.x, t.y);
     if (!p) return;
+    const isMotion = t.kind !== 'down' && t.kind !== 'up' && t.kind !== 'wheel';
+    if (this.#pendingUp && isMotion) {
+      // Motion right after a tap waits behind the release, so the order stays and the click still lasts.
+      this.#lastPointer = p;
+      const buttons = this.#buttons;
+      this.#pendingUp.sends.push(() => this.#pointer('pointermove', p, -1, buttons, t.mods));
+      return;
+    }
+    this.#flushPendingUp();
+    const last = this.#lastPointer;
+    const isMoved = !last || last.x !== p.x || last.y !== p.y;
     this.#lastPointer = p;
     const mods = t.mods;
     if (t.kind === 'wheel') {
@@ -200,15 +221,33 @@ export class Input {
     }
     const bit = t.button === 0 ? 1 : t.button === 1 ? 4 : t.button === 2 ? 2 : 0;
     if (t.kind === 'down') {
+      if (isMoved) this.#pointer('pointermove', p, -1, this.#buttons, mods);
       this.#buttons |= bit;
+      this.#downAt = performance.now();
       this.#pointer('pointerdown', p, t.button, this.#buttons, mods);
     } else if (t.kind === 'up') {
       // SGR releases carry the button; some terminals report 3 ("any").
       this.#buttons &= bit ? ~bit : 0;
-      this.#pointer('pointerup', p, t.button < 0 ? 0 : t.button, this.#buttons, mods);
+      const buttons = this.#buttons;
+      const send = () => this.#pointer('pointerup', p, t.button < 0 ? 0 : t.button, buttons, mods);
+      const wait = bit ? this.minClickMs - (performance.now() - this.#downAt) : 0;
+      if (wait > 0) {
+        this.#pendingUp = { sends: [send], timer: setTimeout(() => this.#flushPendingUp(), wait) };
+      } else {
+        send();
+      }
     } else {
       this.#pointer('pointermove', p, -1, this.#buttons, mods);
     }
+  }
+
+  /** Delivers a held-back release now, so events never change order. */
+  #flushPendingUp() {
+    const pending = this.#pendingUp;
+    if (!pending) return;
+    this.#pendingUp = null;
+    clearTimeout(pending.timer);
+    for (const send of pending.sends) send();
   }
 
   #pointer(type, p, button, buttons, mods) {
