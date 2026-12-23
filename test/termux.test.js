@@ -27,7 +27,7 @@ describe('Termux scripts', () => {
 });
 
 // Run the scripts against stub commands (pkg, pactl, proot-distro, ...) in a throwaway HOME and PREFIX.
-import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 
 function sandbox(stubs) {
@@ -71,7 +71,11 @@ describe('blit-play', () => {
   });
 
   test('recognises every spelling of an open TCP port', () => {
-    const rows = ['21\tmodule-native-protocol-tcp\tauth-anonymous=TRUE', '22\tmodule-native-protocol-tcp\tauth-ip-acl=127.0.0.1', '23\tmodule-native-protocol-tcp\tauth-cookie=/x'];
+    const rows = [
+      '21\tmodule-native-protocol-tcp\tauth-anonymous=TRUE',
+      '22\tmodule-native-protocol-tcp\tauth-ip-acl=127.0.0.1',
+      '23\tmodule-native-protocol-tcp\tauth-cookie=/x',
+    ];
     const pactl = `if [ "$1 $2 $3" = "list short modules" ]; then printf '${rows.join('\\n')}\\n'; fi; exit 0`;
     const sb = sandbox({ pactl, pulseaudio: 'exit 0', 'proot-distro': 'exit 0' });
     const game = join(sb.home, 'g');
@@ -111,7 +115,13 @@ describe('blit-play', () => {
 });
 
 describe('install.sh', () => {
-  const stubs = { pkg: 'exit 0', 'proot-distro': 'exit 0', curl: 'while [ $# -gt 0 ]; do if [ "$1" = -o ]; then : > "$2"; fi; shift; done', 'termux-reload-settings': 'exit 0', 'termux-fix-shebang': 'exit 0' };
+  const stubs = {
+    pkg: 'exit 0',
+    'proot-distro': 'exit 0',
+    curl: 'while [ $# -gt 0 ]; do if [ "$1" = -o ]; then : > "$2"; fi; shift; done',
+    'termux-reload-settings': 'exit 0',
+    'termux-fix-shebang': 'exit 0',
+  };
 
   test('runs from a function, so a cut-off download or a command reading stdin cannot run half a script', () => {
     const lines = readFileSync(join(root, 'termux/install.sh'), 'utf8').trimEnd().split('\n');

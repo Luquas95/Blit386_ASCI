@@ -102,7 +102,11 @@ describe('kitty keyboard protocol', () => {
 
   test('terminal replies', () => {
     const t = new KeyParser().feed('\x1b[?15u\x1b[?62;22c\x1b[O');
-    expect(t).toEqual([{ type: 'kitty-flags', flags: 15 }, { type: 'device-attributes' }, { type: 'focus', isFocused: false }]);
+    expect(t).toEqual([
+      { type: 'kitty-flags', flags: 15 },
+      { type: 'device-attributes' },
+      { type: 'focus', isFocused: false },
+    ]);
   });
 });
 

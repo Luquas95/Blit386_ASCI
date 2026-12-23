@@ -224,9 +224,13 @@ Run `blit-term --help` for the full list. The important ones:
 ```bash
 bun install
 bun test                                    # unit tests
+bun run check                               # format and lint (Biome), as in CI; bun run format fixes formatting
 bun test/compare-shots.js --demos <dir>     # pixel comparison against the demos' reference shots
 bun bin/blit-term.js --headless --png out.png path/to/game.js
 ```
+
+`pre-commit install` adds the checks before each commit and push (secrets, Biome, shellcheck). Security problems:
+see [SECURITY.md](SECURITY.md).
 
 ## License
 

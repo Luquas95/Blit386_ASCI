@@ -11,8 +11,22 @@ import { createCanvas } from '@napi-rs/canvas';
 
 export function xterm256ToRgb(n) {
   const base = [
-    [0, 0, 0], [205, 0, 0], [0, 205, 0], [205, 205, 0], [0, 0, 238], [205, 0, 205], [0, 205, 205], [229, 229, 229],
-    [127, 127, 127], [255, 0, 0], [0, 255, 0], [255, 255, 0], [92, 92, 255], [255, 0, 255], [0, 255, 255], [255, 255, 255],
+    [0, 0, 0],
+    [205, 0, 0],
+    [0, 205, 0],
+    [205, 205, 0],
+    [0, 0, 238],
+    [205, 0, 205],
+    [0, 205, 205],
+    [229, 229, 229],
+    [127, 127, 127],
+    [255, 0, 0],
+    [0, 255, 0],
+    [255, 255, 0],
+    [92, 92, 255],
+    [255, 0, 255],
+    [0, 255, 255],
+    [255, 255, 255],
   ];
   if (n < 16) return base[n];
   if (n >= 232) {
@@ -97,7 +111,8 @@ if (import.meta.main) {
     process.exit(2);
   }
   const text = readFileSync(input, 'utf8');
-  const cols = Number(colsArg) || Math.max(...text.split('\n').map((l) => l.replace(/\x1b\[[0-9;?<>=]*[@-~]/g, '').length));
+  const cols =
+    Number(colsArg) || Math.max(...text.split('\n').map((l) => l.replace(/\x1b\[[0-9;?<>=]*[@-~]/g, '').length));
   const rows = Number(rowsArg) || text.split('\n').length;
   const { top, bottom } = parseHalfBlocks(text, cols, rows);
   const c = createCanvas(cols, rows * 2);
@@ -106,7 +121,10 @@ if (import.meta.main) {
   for (let y = 0; y < rows; y++) {
     for (let x = 0; x < cols; x++) {
       const i = y * cols + x;
-      for (const [rgb, dy] of [[top[i], 0], [bottom[i], 1]]) {
+      for (const [rgb, dy] of [
+        [top[i], 0],
+        [bottom[i], 1],
+      ]) {
         const j = ((y * 2 + dy) * cols + x) * 4;
         const v = rgb ?? [0, 0, 0];
         img.data[j] = v[0];

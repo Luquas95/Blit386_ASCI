@@ -2,3 +2,7 @@ node_modules/
 shots-out/
 *.log
 *.tmp.*
+.env
+.env.*
+!.env.example
+dist/
